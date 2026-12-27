@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feroz Ahmad Tantray — Educate</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <main>
+    <div class="dashboard-stats-row" id="statsGrid"></div>
+
+    <section class="notice-board">
+      <div class="notice-board-head">
+        <h2>Notice Board</h2>
+        <a class="btn small" href="admin.html">Post New Notice →</a>
+      </div>
+      <div id="noticesList"></div>
+    </section>
+
+    <div class="section-head">
+      <h2>Featured Courses</h2>
+      <a href="courses.html">All courses →</a>
+    </div>
+    <div class="grid" id="featuredCourses"></div>
+
+    <div class="section-head">
+      <h2>Recent Photo Gallery</h2>
+      <a href="gallery.html">Full gallery →</a>
+    </div>
+    <div class="gallery-grid" id="featuredGallery"></div>
+  </main>
+  <script src="assets/store.js"></script>
+  <script>
+    renderChrome("home");
+    renderMasterHero("home");
+
+    const db = loadDb();
+    document.getElementById("statsGrid").innerHTML = `
+      <div class="stat"><div class="num">${Math.min(db.courses.length, 4)}</div><div class="lbl">Courses</div></div>
+      <div class="stat"><div class="num">${Math.min(db.materials.length, 2)}</div><div class="lbl">Study PDFs</div></div>
+      <div class="stat"><div class="num">${Math.min(db.questions.length, 4)}</div><div class="lbl">Questions</div></div>
+      <div class="stat"><div class="num">${Math.min(db.gallery.length, 3)}</div><div class="lbl">Gallery Photos</div></div>
+    `;
+    document.getElementById("noticesList").innerHTML = db.notices.map(n => `
+      <div class="notice-item">
+        <span class="pill">${esc(n.className || "Notice")}</span>
+        <strong>${esc(n.title)}</strong> <span style="color:var(--muted);font-size:12px;">(${esc(n.date || "")})</span>
+        <p style="margin:6px 0 0;color:var(--muted);">${esc(n.body)}</p>
+      </div>
+    `).join("") || "<p>No notices yet.</p>";
+
+    document.getElementById("featuredCourses").innerHTML = db.courses.slice(0, 4).map(c => `
+      <div class="card">
+        <div><span class="pill">${esc(c.className)}</span><span class="pill">${esc(c.subject || "General")}</span></div>
+        <h3 style="margin:0;">${esc(c.title)}</h3>
+        <p style="margin:0;color:var(--muted);">${esc(c.description)}</p>
+        <div class="card-actions"><a class="btn small primary" target="_blank" href="${waLink("Inquiry for " + c.title + " (" + c.className + ")")}">Enroll / Inquire</a></div>
+      </div>
+    `).join("");
+
+    document.getElementById("featuredGallery").innerHTML = db.gallery.slice(0, 3).map(g => `
+      <div class="photo-card" onclick="location.href='gallery.html'">
+        <img src="${esc(g.imageData || g.imageUrl)}" alt="${esc(g.caption)}" />
+        <div class="photo-body">
+          <span class="pill">${esc(g.album)}</span>
+          <div style="margin-top:6px;font-weight:600;">${esc(g.caption)}</div>
+        </div>
+      </div>
+    `).join("");
+  </script>
+</body>
+</html>

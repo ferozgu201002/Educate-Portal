@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photo Gallery — Educate</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <main>
+<div class="filters" id="albumFilters"></div>
+<div class="gallery-grid" id="galleryGrid"></div>
+<div class="lightbox" id="lightbox" onclick="if(event.target===this)closeLb()">
+  <div class="lightbox-box">
+    <img id="lbImg" alt="" />
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+      <div id="lbCaption"></div>
+      <button class="btn small" onclick="closeLb()">Close</button>
+    </div>
+  </div>
+</div>
+</main>
+  <script src="assets/store.js"></script>
+  <script>
+    renderChrome("gallery");
+    renderMasterHero("gallery", "Photo Gallery", "Classroom, TLM models, and ATL moments");
+    
+const db = loadDb();
+let currentAlbum = "All";
+const albums = ["All", ...new Set(db.gallery.map(g => g.album).filter(Boolean))];
+document.getElementById("albumFilters").innerHTML = albums.map(a =>
+  `<button class="btn small ${a === "All" ? "primary" : ""}" onclick="pickAlbum('${esc(a)}', this)">${esc(a)}</button>`
+).join("");
+
+window.pickAlbum = (a, btn) => {
+  currentAlbum = a;
+  document.querySelectorAll("#albumFilters button").forEach(b => b.classList.remove("primary"));
+  if (btn) btn.classList.add("primary");
+  drawGallery();
+};
+
+function drawGallery() {
+  const rows = db.gallery.filter(g => currentAlbum === "All" || g.album === currentAlbum);
+  document.getElementById("galleryGrid").innerHTML = rows.map(g => {
+    const src = g.imageData || g.imageUrl || "";
+    return `
+      <div class="photo-card" onclick="openLb('${esc(src)}','${esc(g.album)} • ${esc(g.caption)}')">
+        <img src="${esc(src)}" alt="${esc(g.caption)}" />
+        <div class="photo-body">
+          <span class="pill">${esc(g.album)}</span>
+          <div style="margin-top:6px;font-weight:600;">${esc(g.caption)}</div>
+        </div>
+      </div>
+    `;
+  }).join("") || "<p>No photos in this album yet.</p>";
+}
+window.openLb = (src, cap) => {
+  document.getElementById("lbImg").src = src;
+  document.getElementById("lbCaption").textContent = cap;
+  document.getElementById("lightbox").classList.add("open");
+};
+window.closeLb = () => document.getElementById("lightbox").classList.remove("open");
+drawGallery();
+
+  </script>
+</body>
+</html>

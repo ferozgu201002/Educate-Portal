@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tests &amp; Q&amp;A — Educate</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <main>
+    <div class="tabs">
+      <button class="tab-btn active" data-t="mcqTab">Interactive MCQs</button>
+      <button class="tab-btn" data-t="qTab">Question Bank</button>
+      <button class="tab-btn" data-t="testTab">Class Tests</button>
+    </div>
+
+    <div class="filters" id="testFilters">
+      <select id="fClass"><option value="">All Classes</option></select>
+      <select id="fSubject"><option value="">All Subjects</option></select>
+      <select id="fChapter"><option value="">All Chapters / Topics</option></select>
+      <button class="btn small" id="clearFilters" type="button">Reset Filters</button>
+    </div>
+
+    <div id="mcqTab"></div>
+    <div id="qTab" style="display:none;"></div>
+    <div id="testTab" style="display:none;"></div>
+  </main>
+  <script src="assets/store.js"></script>
+  <script>
+    renderChrome("tests");
+    renderMasterHero("tests", "Tests & Q&A", "Class-wise, subject-wise, and chapter-wise tests");
+
+    const db = loadDb();
+    let activeTab = "mcqTab";
+
+    const fClass = document.getElementById("fClass");
+    const fSubject = document.getElementById("fSubject");
+    const fChapter = document.getElementById("fChapter");
+
+    function populateFilterOptions() {
+      const allItems = [...(db.mcqs || []), ...(db.questions || []), ...(db.tests || [])];
+      const classes = [...new Set(allItems.map(x => x.className).filter(Boolean))].sort();
+      const subjects = [...new Set(allItems.map(x => x.subject).filter(Boolean))].sort();
+      const chapters = [...new Set(allItems.map(x => x.topic || x.chapter).filter(Boolean))].sort();
+
+      fClass.innerHTML = `<option value="">All Classes</option>` + classes.map(c => `<option>${esc(c)}</option>`).join("");
+      fSubject.innerHTML = `<option value="">All Subjects</option>` + subjects.map(s => `<option>${esc(s)}</option>`).join("");
+      fChapter.innerHTML = `<option value="">All Chapters / Topics</option>` + chapters.map(t => `<option>${esc(t)}</option>`).join("");
+    }
+
+    function matchesFilters(item) {
+      const cls = fClass.value;
+      const subj = fSubject.value;
+      const chap = fChapter.value;
+      const itemChap = item.topic || item.chapter || "";
+      return (!cls || item.className === cls) &&
+             (!subj || item.subject === subj) &&
+             (!chap || itemChap === chap);
+    }
+
+    function groupItems(items) {
+      const groups = new Map();
+      items.forEach(item => {
+        const cls = item.className || "General";
+        const subj = item.subject || "General";
+        const chap = item.topic || item.chapter || "General Chapter";
+        const key = `${cls} || ${subj} || ${chap}`;
+        if (!groups.has(key)) {
+          groups.set(key, { cls, subj, chap, desc: item.description || "", items: [] });
+        }
+        groups.get(key).items.push(item);
+        if (!groups.get(key).desc && item.description) groups.get(key).desc = item.description;
+      });
+      return [...groups.values()].sort((a, b) =>
+        a.cls.localeCompare(b.cls) || a.subj.localeCompare(b.subj) || a.chap.localeCompare(b.chap)
+      );
+    }
+
+    function renderMcqs() {
+      const list = (db.mcqs || []).filter(matchesFilters);
+      const groups = groupItems(list);
+      let globalIdx = 0;
+      document.getElementById("mcqTab").innerHTML = groups.length ? groups.map(g => `
+        <section class="category-group">
+          <div class="category-header">
+            <h2>${esc(g.cls)} • ${esc(g.subj)} — ${esc(g.chap)}</h2>
+            <span class="category-meta">${g.items.length} MCQ${g.items.length > 1 ? "s" : ""}</span>
+            ${g.desc ? `<p class="category-desc">${esc(g.desc)}</p>` : ""}
+          </div>
+          ${g.items.map(m => {
+            const idx = globalIdx++;
+            return `
+              <div class="mcq-box" id="mcq-card-${idx}">
+                <h3 style="margin:0 0 10px;">Q${idx + 1}. ${esc(m.question)}</h3>
+                ${(m.options || []).map((opt, oi) => `
+                  <button class="opt-btn" onclick="checkMcq(${idx}, ${oi}, ${Number(m.correctIndex)})">${String.fromCharCode(65 + oi)}. ${esc(opt)}</button>
+                `).join("")}
+                <div id="mcq-exp-${idx}" style="margin-top:8px;color:#7ce0b2;display:none;">Explanation: ${esc(m.explanation || "")}</div>
+              </div>
+            `;
+          }).join("")}
+        </section>
+      `).join("") : `<div class="card"><p style="margin:0;color:var(--muted);">No MCQs match the selected Class, Subject, or Chapter.</p></div>`;
+    }
+
+    window.checkMcq = (idx, chosen, correct) => {
+      const card = document.getElementById("mcq-card-" + idx);
+      const btns = card.querySelectorAll(".opt-btn");
+      btns.forEach((b, i) => {
+        b.classList.remove("correct", "wrong");
+        if (i === correct) b.classList.add("correct");
+        else if (i === chosen) b.classList.add("wrong");
+      });
+      document.getElementById("mcq-exp-" + idx).style.display = "block";
+    };
+
+    function renderQuestions() {
+      const list = (db.questions || []).filter(matchesFilters);
+      const groups = groupItems(list);
+      document.getElementById("qTab").innerHTML = groups.length ? groups.map(g => `
+        <section class="category-group">
+          <div class="category-header">
+            <h2>${esc(g.cls)} • ${esc(g.subj)} — ${esc(g.chap)}</h2>
+            <span class="category-meta">${g.items.length} Question${g.items.length > 1 ? "s" : ""}</span>
+            ${g.desc ? `<p class="category-desc">${esc(g.desc)}</p>` : ""}
+          </div>
+          ${g.items.map(q => `
+            <div class="card" style="margin-bottom:12px;">
+              <div><span class="pill">${esc(q.marks || "Q&A")}</span></div>
+              <strong>${esc(q.question)}</strong>
+              <details><summary style="cursor:pointer;color:#7ce0b2;">Show Model Answer</summary><p style="color:var(--muted);margin-top:8px;">${esc(q.answer || "")}</p></details>
+            </div>
+          `).join("")}
+        </section>
+      `).join("") : `<div class="card"><p style="margin:0;color:var(--muted);">No questions match the selected Class, Subject, or Chapter.</p></div>`;
+    }
+
+    let selectedTestId = null;
+
+    window.openClassTest = (id) => {
+      selectedTestId = id;
+      renderTests();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    window.closeClassTest = () => {
+      selectedTestId = null;
+      renderTests();
+    };
+
+    function renderTests() {
+      const container = document.getElementById("testTab");
+      const allTests = db.tests || [];
+
+      if (selectedTestId) {
+        const t = allTests.find(x => x.id === selectedTestId);
+        if (t) {
+          const chap = t.topic || t.chapter || t.title;
+          const qs = Array.isArray(t.questions) && t.questions.length ? t.questions : [];
+          container.innerHTML = `
+            <div class="category-group">
+              <div class="btn-row" style="margin-bottom:14px;">
+                <button class="btn small" type="button" onclick="closeClassTest()">← Back to Class Tests</button>
+                <a class="btn small primary" target="_blank" href="${waLink("Requesting paper/key: " + t.className + " • " + t.subject + " — " + chap)}">Request on WhatsApp</a>
+              </div>
+              <div class="category-header">
+                <h2>Class Test for ${esc(t.className)} • ${esc(t.subject)} — ${esc(chap)}</h2>
+                <span class="category-meta">${esc(t.maxMarks || "20")} Marks • ${esc(t.duration || "N/A")}</span>
+                ${t.instructions ? `<p class="category-desc">${esc(t.instructions)}</p>` : ""}
+              </div>
+              ${qs.length ? qs.map((q, i) => `
+                <div class="card" style="margin-bottom:12px;">
+                  <div><span class="pill">Q${i + 1}</span><span class="pill">${esc(q.marks || "")}</span></div>
+                  <strong>${esc(q.q || q.question || "")}</strong>
+                  ${(q.ans || q.answer) ? `<details><summary style="cursor:pointer;color:#7ce0b2;">Show Answer / Solution</summary><p style="color:var(--muted);margin-top:8px;">${esc(q.ans || q.answer)}</p></details>` : ""}
+                </div>
+              `).join("") : `<div class="card"><p style="margin:0;color:var(--muted);">No individual questions added to this test yet. You can add them from the Admin Console.</p></div>`}
+            </div>
+          `;
+          return;
+        }
+        selectedTestId = null;
+      }
+
+      const list = allTests.filter(matchesFilters);
+      container.innerHTML = list.length ? `
+        <div class="category-group">
+          <div class="category-header">
+            <h2>Class Tests</h2>
+            <span class="category-meta">Click any heading to open that chapter's test</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            ${list.map(t => {
+              const chap = t.topic || t.chapter || t.title;
+              return `
+                <a href="javascript:void(0)" onclick="openClassTest('${esc(t.id)}')" class="card" style="flex-direction:row;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;padding:14px 18px;">
+                  <strong style="color:var(--text);font-size:16px;">Class Test for ${esc(t.className)} • Subject: ${esc(t.subject)} • Chapter: ${esc(chap)}</strong>
+                  <span style="color:#7ce0b2;font-weight:600;white-space:nowrap;">Open Test →</span>
+                </a>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      ` : `<div class="card"><p style="margin:0;color:var(--muted);">No class tests match the selected Class, Subject, or Chapter.</p></div>`;
+    }
+
+    function renderAll() {
+      renderMcqs();
+      renderQuestions();
+      renderTests();
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll(".tab-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        activeTab = b.dataset.t;
+        ["mcqTab", "qTab", "testTab"].forEach(id => {
+          document.getElementById(id).style.display = (id === activeTab) ? "block" : "none";
+        });
+      };
+    });
+
+    [fClass, fSubject, fChapter].forEach(el => el.onchange = renderAll);
+    document.getElementById("clearFilters").onclick = () => {
+      fClass.value = ""; fSubject.value = ""; fChapter.value = "";
+      renderAll();
+    };
+
+    populateFilterOptions();
+    renderAll();
+  </script>
+</body>
+</html>

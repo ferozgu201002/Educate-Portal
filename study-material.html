@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Material — Educate</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <main>
+    <div class="filters">
+      <select id="matClass"><option value="">All Classes</option></select>
+      <input id="matSearch" placeholder="Search chapter, subject, or topic..." />
+    </div>
+    <div id="matGroups"></div>
+  </main>
+  <script src="assets/store.js"></script>
+  <script>
+    renderChrome("materials");
+    renderMasterHero("materials", "Study Material", "Class-wise downloadable PDFs and notes");
+
+    const db = loadDb();
+    const clsEl = document.getElementById("matClass");
+    const qEl = document.getElementById("matSearch");
+    const groupsEl = document.getElementById("matGroups");
+
+    function classOrder(name) {
+      const m = String(name || "").match(/\d+/);
+      if (m) return parseInt(m[0], 10);
+      if (/all/i.test(name)) return 999;
+      return 500;
+    }
+
+    function populateClassFilter() {
+      const existing = [...new Set((db.materials || []).map(m => m.className).filter(Boolean))];
+      const defaults = ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10"];
+      const all = [...new Set([...defaults, ...existing])].sort((a, b) => classOrder(a) - classOrder(b) || a.localeCompare(b));
+      clsEl.innerHTML = `<option value="">All Classes</option>` + all.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    }
+
+    function openPdf(url, isDemo) {
+      if (isDemo) {
+        alert("Demo sample entry. Upload a real PDF in Admin Console to view or download.");
+        return false;
+      }
+      const win = window.open(url, "_blank", "noopener");
+      if (!win) {
+        alert("Please allow pop-ups in your browser to view the PDF.");
+      }
+      return false;
+    }
+    window.openPdf = openPdf;
+
+    function draw() {
+      const clsFilter = clsEl.value;
+      const q = qEl.value.trim().toLowerCase();
+      const rows = (db.materials || []).filter(m =>
+        (!clsFilter || m.className === clsFilter) &&
+        (!q || `${m.title} ${m.topic} ${m.subject} ${m.className} ${m.description}`.toLowerCase().includes(q))
+      );
+
+      if (!rows.length) {
+        groupsEl.innerHTML = `<div class="card"><p style="margin:0;color:var(--muted);">No study materials match your filter.</p></div>`;
+        return;
+      }
+
+      const grouped = new Map();
+      rows.forEach(m => {
+        const cls = m.className || "General";
+        if (!grouped.has(cls)) grouped.set(cls, []);
+        grouped.get(cls).push(m);
+      });
+
+      const sortedClasses = [...grouped.keys()].sort((a, b) => classOrder(a) - classOrder(b) || a.localeCompare(b));
+
+      groupsEl.innerHTML = sortedClasses.map(cls => {
+        const items = grouped.get(cls);
+        return `
+          <section class="category-group">
+            <div class="category-header">
+              <h2>${esc(cls)}</h2>
+              <span class="category-meta">${items.length} PDF${items.length > 1 ? "s" : ""}</span>
+            </div>
+            <div class="grid">
+              ${items.map(m => {
+                const href = m.fileData || m.fileUrl || "#";
+                const isDemo = !href || href === "#" || href.startsWith("#demo-") || href.startsWith("#local-large-");
+                const viewAttr = isDemo
+                  ? `onclick="alert('Demo or large local entry. Upload a smaller PDF or connect Google Drive backend to view.');return false;"`
+                  : `onclick="return openPdf('${esc(href)}', false);"`;
+                const dlAttr = isDemo
+                  ? `onclick="alert('Demo or large local entry. Upload a smaller PDF or connect Google Drive backend to download.');return false;"`
+                  : `download="${esc(m.fileName || "notes.pdf")}"`;
+                const sizeNote = m.fileSizeKb ? ` • ${esc(m.fileSizeKb)} KB` : "";
+                return `
+                  <div class="card">
+                    <div><span class="pill">${esc(m.className || "General")}</span><span class="pill">${esc(m.subject || "Notes")}</span></div>
+                    <h3 style="margin:0;">${esc(m.title)}</h3>
+                    <div style="font-size:13px;color:#7ce0b2;">Topic: ${esc(m.topic || "-")}${sizeNote}</div>
+                    <p style="margin:0;color:var(--muted);">${esc(m.description || "")}</p>
+                    <div class="btn-row card-actions">
+                      <a class="btn small primary" href="${esc(href)}" ${viewAttr}>View PDF</a>
+                      <a class="btn small gold" href="${esc(href)}" ${dlAttr}>Download PDF</a>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </section>
+        `;
+      }).join("");
+    }
+
+    populateClassFilter();
+    clsEl.onchange = draw;
+    qEl.oninput = draw;
+    draw();
+  </script>
+</body>
+</html>

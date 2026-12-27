@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Courses — Educate</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <main>
+<div class="filters">
+  <select id="classFilter"><option value="">All Classes</option><option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option></select>
+</div>
+<div class="grid" id="coursesGrid"></div>
+</main>
+  <script src="assets/store.js"></script>
+  <script>
+    renderChrome("courses");
+    renderMasterHero("courses", "Courses", "Browse batches and enroll via WhatsApp");
+    
+const db = loadDb();
+const sel = document.getElementById("classFilter");
+function draw() {
+  const cls = sel.value;
+  const rows = db.courses.filter(c => !cls || c.className === cls);
+  document.getElementById("coursesGrid").innerHTML = rows.map(c => `
+    <div class="card">
+      <div><span class="pill">${esc(c.className)}</span><span class="pill">${esc(c.fee || "Batch")}</span></div>
+      <h3 style="margin:0;">${esc(c.title)}</h3>
+      <p style="margin:0;color:var(--muted);">${esc(c.description)}</p>
+      <div class="card-actions"><a class="btn small primary" target="_blank" href="${waLink("Batch Inquiry: " + c.title + " (" + c.className + ")")}">Ask on WhatsApp</a></div>
+    </div>
+  `).join("") || "<p>No courses match this filter.</p>";
+}
+sel.onchange = draw; draw();
+
+  </script>
+</body>
+</html>

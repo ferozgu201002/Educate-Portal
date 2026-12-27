@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enquire &amp; Register — Educate</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <main>
+    <div class="enroll-layout">
+      <!-- Left Column: Registration Form -->
+      <section class="enroll-card">
+        <h3>Enquire &amp; Register for a Course</h3>
+        <form id="enrollForm" class="enroll-form">
+          <div>
+            <label for="studentName">Student Full Name *</label>
+            <input id="studentName" name="studentName" required placeholder="Enter student name" />
+          </div>
+
+          <div>
+            <label for="classSelect">Current Class *</label>
+            <select id="classSelect" name="classSelect" required>
+              <option value="">Select Class</option>
+              <option value="Class 6">Class 6</option>
+              <option value="Class 7">Class 7</option>
+              <option value="Class 8">Class 8</option>
+              <option value="Class 9">Class 9</option>
+              <option value="Class 10">Class 10</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div id="otherClassWrap" style="display:none;">
+            <label for="otherClassInput">Specify Class (e.g., Class 4, Class 11, College) *</label>
+            <input id="otherClassInput" name="otherClass" placeholder="Enter your class" />
+          </div>
+
+          <div>
+            <label for="courseSelect">Select Course *</label>
+            <select id="courseSelect" name="course" required></select>
+          </div>
+
+          <div>
+            <label for="learningMode">Preferred Learning Mode</label>
+            <select id="learningMode" name="learningMode">
+              <option value="Offline (In-Person)">Offline (In-Person)</option>
+              <option value="Online (Live)">Online (Live)</option>
+              <option value="Hybrid (Offline + Online)">Hybrid (Offline + Online)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="phone">Student / Parent Phone Number *</label>
+            <input id="phone" name="phone" required placeholder="10-digit mobile number" />
+          </div>
+
+          <div>
+            <label for="email">Email ID (optional)</label>
+            <input id="email" name="email" type="email" placeholder="example@gmail.com" />
+          </div>
+
+          <div>
+            <label for="message">Questions or Preferred Timing</label>
+            <textarea id="message" name="message" rows="3" placeholder="Any specific topics or batch timings?"></textarea>
+          </div>
+
+          <div class="enroll-btn-row">
+            <button class="btn primary" type="submit" id="registerBtn">Register</button>
+            <button class="btn gold" type="button" id="whatsappBtn">Enquire on WhatsApp</button>
+          </div>
+        </form>
+        <div id="enrollStatus"></div>
+      </section>
+
+      <!-- Right Column: Direct Contact & How Enrollment Works -->
+      <aside class="enroll-card">
+        <h3>Direct Enrollment &amp; Contact</h3>
+        <div class="enroll-info-list">
+          <div><strong>Instructor:</strong> Feroz Ahmad Tantray</div>
+          <div><strong>Phone / WhatsApp:</strong> +91 9858829155</div>
+          <div><strong>Email:</strong> feroztantray.edu@gmail.com</div>
+          <div><strong>Location:</strong> Anantnag, Jammu &amp; Kashmir</div>
+        </div>
+
+        <hr class="enroll-divider" />
+
+        <h3>How Enrollment Works</h3>
+        <ol class="enroll-steps">
+          <li>Click <strong>Register</strong> to save your details, or <strong>Enquire on WhatsApp</strong> to save automatically and chat right away.</li>
+          <li>Receive batch timing confirmation and fee payment details (UPI / Bank Transfer / Cash).</li>
+          <li>Start your classes and get access to worksheets and project guidance.</li>
+        </ol>
+      </aside>
+    </div>
+
+
+  </main>
+  <script src="assets/store.js"></script>
+  <script>
+    renderChrome("enroll");
+    renderMasterHero("enroll", "Enquire & Register for a Course", "Submit batch registration and connect directly on WhatsApp");
+
+    const form = document.getElementById("enrollForm");
+    const statusEl = document.getElementById("enrollStatus");
+    const courseSelect = document.getElementById("courseSelect");
+
+    function populateCourses() {
+      const db = loadDb();
+      const defaults = [
+        "Computer Science Mastery (Classes 6–8)",
+        "Computer Science & Coding (Classes 9–10)",
+        "Mathematics Foundation (Classes 6–10)",
+        "Science Concept Lab (Classes 6–10)"
+      ];
+      const fromDb = (db.courses || []).map(c => `${c.title} (${c.className})`);
+      const list = [...new Set([...fromDb, ...defaults])];
+      courseSelect.innerHTML = list.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    }
+
+    function buildRecord(fd) {
+      const selCls = (fd.get("classSelect") || "").trim();
+      const customCls = (fd.get("otherClass") || "").trim();
+      const finalCls = selCls === "Other" ? (customCls || "Other") : selCls;
+      return {
+        id: "inq_" + Date.now(),
+        studentName: fd.get("studentName").trim(),
+        className: finalCls,
+        course: fd.get("course").trim(),
+        learningMode: fd.get("learningMode").trim(),
+        phone: fd.get("phone").trim(),
+        email: (fd.get("email") || "").trim(),
+        message: (fd.get("message") || "").trim(),
+        createdAt: new Date().toISOString().replace("T", " ").slice(0, 16)
+      };
+    }
+
+    function formatWaMessage(rec) {
+      return [
+        "New Course Enquiry — Educate Portal",
+        "Student: " + rec.studentName,
+        "Class: " + rec.className,
+        "Course: " + rec.course,
+        "Mode: " + rec.learningMode,
+        "Phone: " + rec.phone,
+        rec.email ? "Email: " + rec.email : "",
+        rec.message ? "Timing / Notes: " + rec.message : ""
+      ].filter(Boolean).join("\n");
+    }
+
+    async function saveRecord(rec, openWa) {
+      const db = loadDb();
+      db.inquiries = db.inquiries || [];
+      db.inquiries.unshift(rec);
+      saveDb(db);
+
+      try {
+        await pushToAppsScript({ type: "student", ...rec });
+        statusEl.innerHTML = `<div class="toast">Thank you! Your enquiry has been submitted privately to the Admin.</div>`;
+      } catch {
+        statusEl.innerHTML = `<div class="toast">Thank you! Your enquiry has been saved privately for the Admin.</div>`;
+      }
+
+      if (openWa) {
+        window.open(waLink(formatWaMessage(rec)), "_blank", "noopener");
+      }
+    }
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!form.reportValidity()) return;
+      const rec = buildRecord(new FormData(form));
+      await saveRecord(rec, false);
+      form.reset();
+      otherClassWrap.style.display = 'none';
+      otherClassInput.required = false;
+    };
+
+    document.getElementById("whatsappBtn").onclick = async () => {
+      if (!form.reportValidity()) return;
+      const rec = buildRecord(new FormData(form));
+      await saveRecord(rec, true);
+      form.reset();
+      otherClassWrap.style.display = 'none';
+      otherClassInput.required = false;
+    };
+
+    const classSelect = document.getElementById("classSelect");
+    const otherClassWrap = document.getElementById("otherClassWrap");
+    const otherClassInput = document.getElementById("otherClassInput");
+    classSelect.onchange = () => {
+      const isOther = classSelect.value === "Other";
+      otherClassWrap.style.display = isOther ? "block" : "none";
+      otherClassInput.required = isOther;
+      if (!isOther) otherClassInput.value = "";
+    };
+
+    populateCourses();
+  </script>
+</body>
+</html>

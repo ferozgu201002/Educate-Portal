@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Login — Educate</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <main>
+    <div id="loginPanel" class="card" style="max-width:460px;">
+      <h3 style="margin:0 0 6px;">Admin Login</h3>
+      <p style="margin:0 0 12px;color:var(--muted);font-size:13px;">Use your credentials to access the console.</p>
+      <label for="pinInput">Admin PIN</label>
+      <input type="password" id="pinInput" placeholder="Enter your credentials" />
+      <div class="btn-row" style="margin-top:8px;">
+        <button class="btn primary" id="loginBtn" type="button">Unlock Console</button>
+      </div>
+      <div id="loginToast"></div>
+    </div>
+
+    <div id="consolePanel" style="display:none;">
+      <div class="section-head" style="margin-top:0;">
+        <h2>Console Controls</h2>
+        <div class="btn-row">
+          <button class="btn small" id="exportJsonBtn" type="button">Export Backup JSON</button>
+          <button class="btn small" id="resetDemoBtn" type="button">Reset Demo Data</button>
+          <button class="btn small danger" id="logoutBtn" type="button">Lock Console</button>
+        </div>
+      </div>
+
+      <div class="tabs" id="adminTabs">
+        <button class="tab-btn active" data-panel="pMaterial" type="button">Study Material</button>
+        <button class="tab-btn" data-panel="pCourse" type="button">Course</button>
+        <button class="tab-btn" data-panel="pVideo" type="button">Video</button>
+        <button class="tab-btn" data-panel="pMcq" type="button">MCQ</button>
+        <button class="tab-btn" data-panel="pQuestion" type="button">Question</button>
+        <button class="tab-btn" data-panel="pTest" type="button">Class Test</button>
+        <button class="tab-btn" data-panel="pNotice" type="button">Notification</button>
+        <button class="tab-btn" data-panel="pGallery" type="button">Photo Gallery</button>
+        <button class="tab-btn" data-panel="pAbout" type="button">About Me</button>
+        <button class="tab-btn" data-panel="pContact" type="button">Contact</button>
+        <button class="tab-btn" data-panel="pEnquiries" type="button">Enquiries</button>
+      </div>
+
+      <div class="card" id="formContainer"></div>
+      <div id="adminToast"></div>
+
+      <div class="section-head"><h2>Published Items (Quick Manage &amp; Edit)</h2></div>
+      <div class="card table-wrap" id="manageTables"></div>
+    </div>
+  </main>
+  <script src="assets/store.js"></script>
+  <script>
+    renderChrome("admin");
+    renderMasterHero("admin", "Admin Login", "Publish, edit & manage courses, PDFs, MCQs, tests, notices, gallery, about & contact");
+
+    const loginPanel = document.getElementById("loginPanel");
+    const consolePanel = document.getElementById("consolePanel");
+    const pinInput = document.getElementById("pinInput");
+    let activePanel = "pMaterial";
+    let editingRef = null; // { key, id }
+
+    const PANEL_TO_KEY = {
+      pMaterial: "materials",
+      pCourse: "courses",
+      pVideo: "videos",
+      pMcq: "mcqs",
+      pQuestion: "questions",
+      pTest: "tests",
+      pNotice: "notices",
+      pGallery: "gallery",
+      pAbout: "aboutBlocks",
+      pEnquiries: "inquiries"
+    };
+
+    let manageFilter = "all";
+
+    function showToast(msg, isErr = false) {
+      const target = consolePanel.style.display === "none"
+        ? document.getElementById("loginToast")
+        : document.getElementById("adminToast");
+      target.innerHTML = `<div class="toast ${isErr ? "err" : ""}">${esc(msg)}</div>`;
+    }
+
+    function setUnlocked(ok) {
+      loginPanel.style.display = ok ? "none" : "block";
+      consolePanel.style.display = ok ? "block" : "none";
+      if (ok) {
+        renderForm();
+        renderManage();
+      }
+    }
+
+    if (sessionStorage.getItem(SESSION_KEY) === "1") {
+      setUnlocked(true);
+    } else {
+      setUnlocked(false);
+    }
+
+    function attemptLogin() {
+      const pin = pinInput.value.trim();
+      if (pin === EDUCATE_CONFIG.demoAdminPin || (EDUCATE_CONFIG.appsScriptUrl && pin.length >= 4)) {
+        sessionStorage.setItem(SESSION_KEY, "1");
+        setUnlocked(true);
+      } else {
+        showToast("Invalid credentials. Please try again.", true);
+      }
+    }
+
+    document.getElementById("loginBtn").onclick = attemptLogin;
+    pinInput.addEventListener("keydown", (e) => { if (e.key === "Enter") attemptLogin(); });
+
+    document.getElementById("logoutBtn").onclick = () => {
+      sessionStorage.removeItem(SESSION_KEY);
+      editingRef = null;
+      setUnlocked(false);
+    };
+
+    document.getElementById("resetDemoBtn").onclick = () => {
+      resetDbToDemo();
+      editingRef = null;
+      renderForm();
+      renderManage();
+      showToast("Demo data restored.");
+    };
+
+    document.getElementById("exportJsonBtn").onclick = () => {
+      const db = loadDb();
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "educate-portal-backup.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Backup JSON downloaded.");
+    };
+
+    document.querySelectorAll("#adminTabs button").forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll("#adminTabs button").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        activePanel = b.dataset.panel;
+        editingRef = null;
+        manageFilter = PANEL_TO_KEY[activePanel] || "all";
+        renderForm();
+        renderManage();
+      };
+    });
+
+    function getEditingItem(key) {
+      if (!editingRef || editingRef.key !== key) return null;
+      const db = loadDb();
+      return (db[key] || []).find(x => String(x.id) === String(editingRef.id)) || null;
+    }
+
+    function renderForm() {
+      const c = document.getElementById("formContainer");
+      const clsOpts = (selected) => ["Class 6","Class 7","Class 8","Class 9","Class 10","All Classes"].map(v =>
+        `<option ${selected === v ? "selected" : ""}>${v}</option>`
+      ).join("");
+
+      if (activePanel === "pMaterial") {
+        const ed = getEditingItem("materials");
+        c.innerHTML = `<form id="fMat" class="form-grid">
+          <div><label>Title</label><input name="title" required value="${esc(ed?.title || "")}" placeholder="Chapter 5 Notes"/></div>
+          <div>
+            <label>Class (select or type new)</label>
+            <input name="className" list="existingClassesList" required value="${esc(ed?.className || "Class 6")}" placeholder="e.g., Class 6"/>
+            <datalist id="existingClassesList">
+              ${[...new Set([
+                "Class 6", "Class 7", "Class 8", "Class 9", "Class 10",
+                ...(loadDb().materials || []).map(x => x.className).filter(Boolean),
+                ...(loadDb().courses || []).map(x => x.className).filter(Boolean),
+                ...(loadDb().tests || []).map(x => x.className).filter(Boolean),
+                "All Classes"
+              ])].map(v => `<option value="${esc(v)}"></option>`).join("")}
+            </datalist>
+          </div>
+          <div><label>Subject</label><input name="subject" required value="${esc(ed?.subject || "")}" placeholder="Mathematics"/></div>
+          <div><label>Topic</label><input name="topic" required value="${esc(ed?.topic || "")}" placeholder="Arithmetic Progression"/></div>
+          <div class="full"><label>Description</label><textarea name="description" rows="2">${esc(ed?.description || "")}</textarea></div>
+          <div class="full"><label>Upload PDF ${ed ? "(leave empty to keep existing)" : ""}</label><input type="file" id="pdfInput" accept="application/pdf"/></div>
+          <div class="full btn-row">
+            <button class="btn primary" type="submit">${ed ? "Update Study Material" : "Publish Study Material"}</button>
+            ${ed ? `<button class="btn" type="button" id="cancelEditBtn">Cancel Edit</button>` : ""}
+          </div>
+        </form>`;
+        if (ed) document.getElementById("cancelEditBtn").onclick = () => { editingRef = null; renderForm(); };
+        const pdfInputEl = document.getElementById("pdfInput");
+        const pdfMetaEl = document.createElement("div");
+        pdfMetaEl.id = "pdfSelectedInfo";
+        pdfMetaEl.style.cssText = "margin-top:6px;font-size:12px;color:#7ce0b2;";
+        pdfInputEl.insertAdjacentElement("afterend", pdfMetaEl);
+
+        pdfInputEl.onchange = () => {
+          const f = pdfInputEl.files[0];
+          if (!f) { pdfMetaEl.textContent = ""; return; }
+          const kb = Math.round(f.size / 1024);
+          pdfMetaEl.textContent = `Selected: ${f.name} (${kb} KB)${f.size > 4 * 1024 * 1024 ? " — Large PDF: may fail to save in browser storage" : ""}`;
+        };
+
+        document.getElementById("fMat").onsubmit = async (e) => {
+          e.preventDefault();
+          const submitBtn = e.target.querySelector('button[type="submit"]');
+          const oldBtnText = submitBtn.textContent;
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Publishing...";
+
+          try {
+            const fd = new FormData(e.target);
+            const file = pdfInputEl.files[0];
+            let fileData = ed?.fileData || "";
+            let storageNote = "Local browser";
+
+            if (file) {
+              if (file.type && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+                showToast("Please choose a valid PDF file.", true);
+                return;
+              }
+              fileData = await fileToDataUrl(file);
+            }
+
+            const db = loadDb();
+            const item = {
+              id: ed ? ed.id : "m_" + Date.now(),
+              title: fd.get("title"),
+              className: fd.get("className"),
+              subject: fd.get("subject"),
+              topic: fd.get("topic"),
+              description: fd.get("description"),
+              fileName: file ? file.name : (ed?.fileName || "notes.pdf"),
+              fileSizeKb: file ? Math.round(file.size / 1024) : (ed?.fileSizeKb || null),
+              fileData,
+              fileUrl: fileData || (ed?.fileUrl || "#demo-pdf"),
+              createdAt: ed?.createdAt || new Date().toISOString().slice(0,10)
+            };
+
+            const nextMaterials = ed
+              ? db.materials.map(x => String(x.id) === String(ed.id) ? item : x)
+              : [item, ...(db.materials || [])];
+
+            try {
+              saveDb({ ...db, materials: nextMaterials });
+            } catch (quotaErr) {
+              // Fallback if base64 PDF exceeds localStorage quota (~5MB)
+              const slimItem = { ...item, fileData: "", fileUrl: ed?.fileUrl || "#local-large-pdf" };
+              const slimMaterials = ed
+                ? db.materials.map(x => String(x.id) === String(ed.id) ? slimItem : x)
+                : [slimItem, ...(db.materials || [])];
+              saveDb({ ...db, materials: slimMaterials });
+              storageNote = "Metadata only (PDF too large for browser storage)";
+            }
+
+            let syncedRemote = false;
+            if (EDUCATE_CONFIG.appsScriptUrl) {
+              try {
+                await pushToAppsScript({ type: "material", ...item });
+                syncedRemote = true;
+              } catch {}
+            }
+
+            editingRef = null;
+            e.target.reset();
+            pdfMetaEl.textContent = "";
+            renderForm();
+            renderManage();
+
+            const sizeLabel = item.fileSizeKb ? ` • ${item.fileSizeKb} KB` : "";
+            const syncLabel = syncedRemote ? "Synced to Google Sheets/Drive" : storageNote;
+            showToast(
+              `${ed ? "Updated" : "Uploaded"}: "${item.title}" (${item.fileName}${sizeLabel}) — ${item.className} • ${item.subject} • ${syncLabel}`
+            );
+          } catch (err) {
+            showToast("Upload failed: " + (err?.message || "Could not read PDF."), true);
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = oldBtnText;
+          }
+        };
+      } else if (activePanel === "pCourse") {
+        const ed = getEditingItem("courses");
+        c.innerHTML = `<form id="fCourse" class="form-grid">
+          <div><label>Course Title</label><input name="title" required value="${esc(ed?.title || "")}"/></div>
+          <div><label>Class</label><select name="className">${clsOpts(ed?.className)}</select></div>
+          <div><label>Subject</label><input name="subject" value="${esc(ed?.subject || "Computer Science")}"/></div>
+          <div><label>Fee / Batch Info</label><input name="fee" value="${esc(ed?.fee || "Monthly Batch")}"/></div>
+          <div class="full"><label>Description</label><textarea name="description" rows="2" required>${esc(ed?.description || "")}</textarea></div>
+          <div class="full btn-row">
+            <button class="btn primary" type="submit">${ed ? "Update Course" : "Publish Course"}</button>
+            ${ed ? `<button class="btn" type="button" id="cancelEditBtn">Cancel Edit</button>` : ""}
+          </div>
+        </form>`;
+        if (ed) document.getElementById("cancelEditBtn").onclick = () => { editingRef = null; renderForm(); };
+        document.getElementById("fCourse").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const db = loadDb();
+          const item = { id: ed ? ed.id : "c_" + Date.now(), title: fd.get("title"), className: fd.get("className"), subject: fd.get("subject"), fee: fd.get("fee"), description: fd.get("description") };
+          db.courses = ed ? db.courses.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.courses || [])];
+          saveDb(db);
+          await pushToAppsScript({ type: "course", ...item }).catch(() => {});
+          editingRef = null; e.target.reset(); renderForm(); renderManage();
+          showToast(ed ? "Course updated!" : "Course published!");
+        };
+      } else if (activePanel === "pVideo") {
+        const ed = getEditingItem("videos");
+        c.innerHTML = `<form id="fVid" class="form-grid">
+          <div><label>Video Title</label><input name="title" required value="${esc(ed?.title || "")}"/></div>
+          <div><label>Class</label><select name="className">${clsOpts(ed?.className)}</select></div>
+          <div><label>Topic</label><input name="topic" required value="${esc(ed?.topic || "")}"/></div>
+          <div><label>YouTube / Video URL</label><input name="url" type="url" required value="${esc(ed?.url || "")}" placeholder="https://..."/></div>
+          <div class="full btn-row">
+            <button class="btn primary" type="submit">${ed ? "Update Video" : "Publish Video"}</button>
+            ${ed ? `<button class="btn" type="button" id="cancelEditBtn">Cancel Edit</button>` : ""}
+          </div>
+        </form>`;
+        if (ed) document.getElementById("cancelEditBtn").onclick = () => { editingRef = null; renderForm(); };
+        document.getElementById("fVid").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const db = loadDb();
+          const item = { id: ed ? ed.id : "v_" + Date.now(), title: fd.get("title"), className: fd.get("className"), topic: fd.get("topic"), url: fd.get("url") };
+          db.videos = ed ? db.videos.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.videos || [])];
+          saveDb(db);
+          await pushToAppsScript({ type: "video", ...item }).catch(() => {});
+          editingRef = null; e.target.reset(); renderForm(); renderManage();
+          showToast(ed ? "Video updated!" : "Video published!");
+        };
+      } else if (activePanel === "pMcq") {
+        const ed = getEditingItem("mcqs");
+        const opts = ed?.options || ["", "", "", ""];
+        c.innerHTML = `<form id="fMcq" class="form-grid">
+          <div><label>Class</label><select name="className">${clsOpts(ed?.className)}</select></div>
+          <div><label>Subject</label><input name="subject" required value="${esc(ed?.subject || "Mathematics")}"/></div>
+          <div><label>Chapter / Topic</label><input name="topic" required value="${esc(ed?.topic || "")}" placeholder="e.g., Number System"/></div>
+          <div><label>Correct Option</label><select name="correctIndex">${[0,1,2,3].map(i => `<option value="${i}" ${Number(ed?.correctIndex)===i?"selected":""}>${String.fromCharCode(65+i)}</option>`).join("")}</select></div>
+          <div class="full"><label>Category / Chapter Description</label><input name="description" value="${esc(ed?.description || "")}" placeholder="Short note about this chapter/test set"/></div>
+          <div class="full"><label>Question</label><input name="question" required value="${esc(ed?.question || "")}"/></div>
+          <div><label>Option A</label><input name="optA" required value="${esc(opts[0] || "")}"/></div>
+          <div><label>Option B</label><input name="optB" required value="${esc(opts[1] || "")}"/></div>
+          <div><label>Option C</label><input name="optC" required value="${esc(opts[2] || "")}"/></div>
+          <div><label>Option D</label><input name="optD" required value="${esc(opts[3] || "")}"/></div>
+          <div class="full"><label>Explanation</label><input name="explanation" value="${esc(ed?.explanation || "")}"/></div>
+          <div class="full btn-row">
+            <button class="btn primary" type="submit">${ed ? "Update MCQ" : "Publish MCQ"}</button>
+            ${ed ? `<button class="btn" type="button" id="cancelEditBtn">Cancel Edit</button>` : ""}
+          </div>
+        </form>`;
+        if (ed) document.getElementById("cancelEditBtn").onclick = () => { editingRef = null; renderForm(); };
+        document.getElementById("fMcq").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const db = loadDb();
+          const item = { id: ed ? ed.id : "mcq_" + Date.now(), className: fd.get("className"), subject: fd.get("subject"), topic: fd.get("topic"), question: fd.get("question"), options: [fd.get("optA"), fd.get("optB"), fd.get("optC"), fd.get("optD")], correctIndex: Number(fd.get("correctIndex")), explanation: fd.get("explanation"), description: fd.get("description") };
+          db.mcqs = ed ? db.mcqs.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.mcqs || [])];
+          saveDb(db);
+          await pushToAppsScript({ type: "mcq", ...item }).catch(() => {});
+          editingRef = null; e.target.reset(); renderForm(); renderManage();
+          showToast(ed ? "MCQ updated!" : "MCQ published!");
+        };
+      } else if (activePanel === "pQuestion") {
+        const ed = getEditingItem("questions");
+        c.innerHTML = `<form id="fQ" class="form-grid">
+          <div><label>Class</label><select name="className">${clsOpts(ed?.className)}</select></div>
+          <div><label>Subject</label><input name="subject" required value="${esc(ed?.subject || "")}"/></div>
+          <div><label>Chapter / Topic</label><input name="topic" required value="${esc(ed?.topic || "")}" placeholder="e.g., Linear Equations"/></div>
+          <div><label>Marks</label><input name="marks" value="${esc(ed?.marks || "3 Marks")}"/></div>
+          <div class="full"><label>Category / Chapter Description</label><input name="description" value="${esc(ed?.description || "")}" placeholder="Short description for this chapter"/></div>
+          <div class="full"><label>Question</label><textarea name="question" rows="2" required>${esc(ed?.question || "")}</textarea></div>
+          <div class="full"><label>Model Answer</label><textarea name="answer" rows="2">${esc(ed?.answer || "")}</textarea></div>
+          <div class="full btn-row">
+            <button class="btn primary" type="submit">${ed ? "Update Question" : "Publish Question"}</button>
+            ${ed ? `<button class="btn" type="button" id="cancelEditBtn">Cancel Edit</button>` : ""}
+          </div>
+        </form>`;
+        if (ed) document.getElementById("cancelEditBtn").onclick = () => { editingRef = null; renderForm(); };
+        document.getElementById("fQ").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const db = loadDb();
+          const item = { id: ed ? ed.id : "q_" + Date.now(), className: fd.get("className"), subject: fd.get("subject"), topic: fd.get("topic"), marks: fd.get("marks"), description: fd.get("description"), question: fd.get("question"), answer: fd.get("answer") };
+          db.questions = ed ? db.questions.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.questions || [])];
+          saveDb(db);
+          await pushToAppsScript({ type: "question", ...item }).catch(() => {});
+          editingRef = null; e.target.reset(); renderForm(); renderManage();
+          showToast(ed ? "Question updated!" : "Question published!");
+        };
+      } else if (activePanel === "pTest") {
+        const ed = getEditingItem("tests");
+        const qText = (ed?.questions || []).map(x => `${x.q || ""} || ${x.ans || ""} || ${x.marks || "3 Marks"}`).join("\n");
+        c.innerHTML = `<form id="fTest" class="form-grid">
+          <div><label>Test Title</label><input name="title" required value="${esc(ed?.title || "")}"/></div>
+          <div><label>Class</label><select name="className">${clsOpts(ed?.className)}</select></div>
+          <div><label>Subject</label><input name="subject" required value="${esc(ed?.subject || "")}"/></div>
+          <div><label>Chapter / Topic</label><input name="topic" required value="${esc(ed?.topic || "")}" placeholder="e.g., Algebraic Expressions"/></div>
+          <div><label>Duration &amp; Marks</label><input name="duration" value="${esc(ed?.duration || "40 mins • 20 Marks")}"/></div>
+          <div class="full"><label>Instructions</label><textarea name="instructions" rows="2">${esc(ed?.instructions || "")}</textarea></div>
+          <div class="full"><label>Test Questions (one per line: Question || Answer || Marks)</label><textarea name="questionsRaw" rows="4" placeholder="Simplify 2x+3x || 5x || 2 Marks">${esc(qText)}</textarea></div>
+          <div class="full btn-row">
+            <button class="btn primary" type="submit">${ed ? "Update Class Test" : "Publish Class Test"}</button>
+            ${ed ? `<button class="btn" type="button" id="cancelEditBtn">Cancel Edit</button>` : ""}
+          </div>
+        </form>`;
+        if (ed) document.getElementById("cancelEditBtn").onclick = () => { editingRef = null; renderForm(); };
+        document.getElementById("fTest").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const rawLines = String(fd.get("questionsRaw") || "").split("\n").map(s => s.trim()).filter(Boolean);
+          const parsedQs = rawLines.map(line => {
+            const parts = line.split("||").map(p => p.trim());
+            return { q: parts[0] || line, ans: parts[1] || "", marks: parts[2] || "3 Marks" };
+          });
+          const db = loadDb();
+          const item = {
+            id: ed ? ed.id : "t_" + Date.now(),
+            title: fd.get("title"),
+            className: fd.get("className"),
+            subject: fd.get("subject"),
+            topic: fd.get("topic"),
+            duration: fd.get("duration"),
+            maxMarks: "20",
+            instructions: fd.get("instructions"),
+            questions: parsedQs.length ? parsedQs : (ed?.questions || [])
+          };
+          db.tests = ed ? db.tests.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.tests || [])];
+          saveDb(db);
+          await pushToAppsScript({ type: "test", ...item }).catch(() => {});
+          editingRef = null; e.target.reset(); renderForm(); renderManage();
+          showToast(ed ? "Class Test updated!" : "Class Test published!");
+        };
+      } else if (activePanel === "pNotice") {
+        const ed = getEditingItem("notices");
+        c.innerHTML = `<form id="fNot" class="form-grid">
+          <div><label>Notice Title</label><input name="title" required value="${esc(ed?.title || "")}"/></div>
+          <div><label>Class</label><select name="className">${clsOpts(ed?.className)}</select></div>
+          <div class="full"><label>Announcement Text</label><textarea name="body" rows="2" required>${esc(ed?.body || "")}</textarea></div>
+          <div class="full btn-row">
+            <button class="btn primary" type="submit">${ed ? "Update Notification" : "Publish Notification"}</button>
+            ${ed ? `<button class="btn" type="button" id="cancelEditBtn">Cancel Edit</button>` : ""}
+          </div>
+        </form>`;
+        if (ed) document.getElementById("cancelEditBtn").onclick = () => { editingRef = null; renderForm(); };
+        document.getElementById("fNot").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const db = loadDb();
+          const item = { id: ed ? ed.id : "n_" + Date.now(), title: fd.get("title"), className: fd.get("className"), date: ed?.date || new Date().toISOString().slice(0,10), body: fd.get("body") };
+          db.notices = ed ? db.notices.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.notices || [])];
+          saveDb(db);
+          await pushToAppsScript({ type: "notice", ...item }).catch(() => {});
+          editingRef = null; e.target.reset(); renderForm(); renderManage();
+          showToast(ed ? "Notification updated!" : "Notification published!");
+        };
+      } else if (activePanel === "pGallery") {
+        const ed = getEditingItem("gallery");
+        c.innerHTML = `<form id="fGal" class="form-grid">
+          <div><label>Album</label><input name="album" required value="${esc(ed?.album || "Classroom")}"/></div>
+          <div><label>Class</label><select name="className">${clsOpts(ed?.className)}</select></div>
+          <div class="full"><label>Caption</label><input name="caption" required value="${esc(ed?.caption || "")}" placeholder="Science exhibition photo"/></div>
+          <div class="full"><label>Upload Photo ${ed ? "(leave empty to keep existing)" : ""}</label><input type="file" id="photoInput" accept="image/*" ${ed ? "" : "required"}/></div>
+          <div class="full btn-row">
+            <button class="btn primary" type="submit">${ed ? "Update Photo" : "Add to Photo Gallery"}</button>
+            ${ed ? `<button class="btn" type="button" id="cancelEditBtn">Cancel Edit</button>` : ""}
+          </div>
+        </form>`;
+        if (ed) document.getElementById("cancelEditBtn").onclick = () => { editingRef = null; renderForm(); };
+        document.getElementById("fGal").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const file = document.getElementById("photoInput").files[0];
+          const imageData = file ? await fileToDataUrl(file) : (ed?.imageData || "");
+          const db = loadDb();
+          const item = { id: ed ? ed.id : "g_" + Date.now(), album: fd.get("album"), className: fd.get("className"), caption: fd.get("caption"), imageData, createdAt: ed?.createdAt || new Date().toISOString().slice(0,10) };
+          db.gallery = ed ? db.gallery.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.gallery || [])];
+          saveDb(db);
+          await pushToAppsScript({ type: "gallery", ...item }).catch(() => {});
+          editingRef = null; e.target.reset(); renderForm(); renderManage();
+          showToast(ed ? "Photo updated!" : "Photo added to gallery!");
+        };
+      } else if (activePanel === "pAbout") {
+        const ed = getEditingItem("aboutBlocks");
+        c.innerHTML = `<form id="fAbout" class="form-grid">
+          <div><label>Section Tag</label><input name="tag" required value="${esc(ed?.tag || "")}" placeholder="e.g., Qualification"/></div>
+          <div><label>Heading</label><input name="title" required value="${esc(ed?.title || "")}" placeholder="e.g., M.Tech in CSE"/></div>
+          <div class="full"><label>Description</label><textarea name="body" rows="2" required placeholder="Short explanation...">${esc(ed?.body || "")}</textarea></div>
+          <div class="full btn-row">
+            <button class="btn primary" type="submit">${ed ? "Update About Me Block" : "Add About Me Block"}</button>
+            ${ed ? `<button class="btn" type="button" id="cancelEditBtn">Cancel Edit</button>` : ""}
+          </div>
+        </form>`;
+        if (ed) document.getElementById("cancelEditBtn").onclick = () => { editingRef = null; renderForm(); };
+        document.getElementById("fAbout").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const db = loadDb();
+          db.aboutBlocks = db.aboutBlocks || [];
+          const item = { id: ed ? ed.id : "ab_" + Date.now(), tag: fd.get("tag"), title: fd.get("title"), body: fd.get("body") };
+          db.aboutBlocks = ed ? db.aboutBlocks.map(x => String(x.id) === String(ed.id) ? item : x) : [...db.aboutBlocks, item];
+          saveDb(db);
+          await pushToAppsScript({ type: "about", ...item }).catch(() => {});
+          editingRef = null; e.target.reset(); renderForm(); renderManage();
+          showToast(ed ? "About Me block updated!" : "About Me block added!");
+        };
+      } else if (activePanel === "pContact") {
+        const cur = (loadDb().contactInfo) || {};
+        c.innerHTML = `<form id="fContact" class="form-grid">
+          <div><label>Phone / WhatsApp</label><input name="phone" required value="${esc(cur.phone || "+91 9858829155")}"/></div>
+          <div><label>Email</label><input name="email" type="email" required value="${esc(cur.email || "feroztantray.edu@gmail.com")}"/></div>
+          <div class="full"><label>Location &amp; Batches</label><input name="location" required value="${esc(cur.location || "Anantnag, Pahalgam & Kanelwan, Jammu & Kashmir")}"/></div>
+          <div class="full"><button class="btn primary" type="submit">Update Contact Details</button></div>
+        </form>`;
+        document.getElementById("fContact").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const db = loadDb();
+          db.contactInfo = { phone: fd.get("phone").trim(), email: fd.get("email").trim(), location: fd.get("location").trim() };
+          saveDb(db);
+          await pushToAppsScript({ type: "contact", ...db.contactInfo }).catch(() => {});
+          renderManage(); showToast("Contact details updated!");
+        };
+      } else if (activePanel === "pEnquiries") {
+        const db = loadDb();
+        const rows = db.inquiries || [];
+        c.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <h3 style="margin:0;color:#f4dc95;">Submitted Student Enquiries (${rows.length})</h3>
+          <span style="font-size:13px;color:var(--muted);">Visible only inside Admin Console</span>
+        </div>` + (rows.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Student</th><th>Class</th><th>Course</th><th>Mode</th><th>Phone</th><th>Email</th><th>Notes / Timing</th><th>Action</th></tr></thead><tbody>` +
+          rows.map(r => {
+            const waDigits = String(r.phone || "").replace(/[^0-9]/g, "");
+            const replyUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent("Hello " + (r.studentName || "") + ", thank you for your enquiry for " + (r.course || "our classes") + ".")}` : "";
+            return `<tr>
+              <td>${esc(r.createdAt || "")}</td>
+              <td><strong>${esc(r.studentName || "")}</strong></td>
+              <td>${esc(r.className || "")}</td>
+              <td>${esc(r.course || r.subjects || "")}</td>
+              <td>${esc(r.learningMode || "")}</td>
+              <td>${esc(r.phone || "")}</td>
+              <td>${esc(r.email || "—")}</td>
+              <td>${esc(r.message || "—")}</td>
+              <td style="white-space:nowrap;">
+                ${replyUrl ? `<a class="btn small primary" target="_blank" rel="noopener" href="${esc(replyUrl)}">WhatsApp</a>` : ""}
+                <button type="button" class="btn small danger" onclick="delItem('inquiries','${esc(String(r.id))}')">Delete</button>
+              </td>
+            </tr>`;
+          }).join("") + `</tbody></table></div>` : `<p style="margin:0;color:var(--muted);">No student enquiries submitted yet.</p>`);
+      }
+    }
+
+    function renderManage() {
+      const db = loadDb();
+      const sections = [
+        ["courses", "Courses", "pCourse", x => `${x.title || ""} (${x.className || ""})`],
+        ["materials", "Study Material", "pMaterial", x => `${x.title || ""} (${x.fileName || "PDF"})`],
+        ["videos", "Videos", "pVideo", x => `${x.title || ""} (${x.className || ""})`],
+        ["mcqs", "MCQs", "pMcq", x => `${x.className || ""} • ${x.subject || ""} — ${x.question || ""}`],
+        ["questions", "Questions", "pQuestion", x => `${x.className || ""} • ${x.subject || ""} — ${x.question || ""}`],
+        ["tests", "Class Tests", "pTest", x => `${x.className || ""} • ${x.subject || ""} — ${x.topic || x.title || ""}`],
+        ["notices", "Notifications", "pNotice", x => `${x.title || ""} (${x.className || ""})`],
+        ["gallery", "Gallery Photos", "pGallery", x => `${x.album || ""}: ${x.caption || ""}`],
+        ["aboutBlocks", "About Me", "pAbout", x => `${x.tag || ""}: ${x.title || ""}`],
+        ["inquiries", "Enquiries", null, x => `${x.studentName || ""} (${x.className || ""}) — ${x.phone || ""}`]
+      ];
+
+      const filterButtons = [
+        ["all", "All"],
+        ["courses", "Courses"],
+        ["tests", "Class Tests"],
+        ["mcqs", "MCQs"],
+        ["questions", "Questions"],
+        ["videos", "Videos"],
+        ["materials", "Study Material"],
+        ["notices", "Notifications"],
+        ["gallery", "Gallery"],
+        ["aboutBlocks", "About Me"],
+        ["inquiries", "Enquiries"]
+      ];
+
+      const filterHtml = `<div class="btn-row" style="margin-bottom:12px;">` +
+        filterButtons.map(([k, lbl]) =>
+          `<button type="button" class="btn small ${manageFilter === k ? "primary" : ""}" onclick="setManageFilter('${k}')">${lbl} (${(db[k] || []).length})</button>`
+        ).join("") + `</div>`;
+
+      const visibleSections = manageFilter === "all" ? sections : sections.filter(([k]) => k === manageFilter);
+
+      const rowsHtml = visibleSections.flatMap(([key, label, panel, fmt]) =>
+        (db[key] || []).map(item => `
+          <tr>
+            <td>${esc(label)}</td>
+            <td>${esc(fmt(item))}</td>
+            <td style="white-space:nowrap;">
+              ${panel ? `<button type="button" class="btn small" onclick="editItem('${key}','${panel}','${esc(String(item.id))}')">Edit</button>` : ""}
+              <button type="button" class="btn small danger" onclick="delItem('${key}','${esc(String(item.id))}')">Delete</button>
+            </td>
+          </tr>
+        `)
+      ).join("");
+
+      document.getElementById("manageTables").innerHTML = filterHtml +
+        `<table><thead><tr><th>Section</th><th>Item</th><th>Action</th></tr></thead><tbody>` +
+        (rowsHtml || `<tr><td colspan="3" style="color:var(--muted);">No items in this section.</td></tr>`) +
+        `</tbody></table>`;
+    }
+
+    window.setManageFilter = (key) => { manageFilter = key; renderManage(); };
+
+    window.editItem = (key, panel, id) => {
+      editingRef = { key, id };
+      activePanel = panel;
+      document.querySelectorAll("#adminTabs button").forEach(b => b.classList.toggle("active", b.dataset.panel === panel));
+      renderForm();
+      document.getElementById("formContainer").scrollIntoView({ behavior: "smooth", block: "start" });
+      showToast("Editing selected item. Update fields and click Update.");
+    };
+
+    window.delItem = async (key, id) => {
+      const db = loadDb();
+      db[key] = (db[key] || []).filter(x => String(x.id) !== String(id));
+      saveDb(db);
+      if (editingRef && editingRef.key === key && String(editingRef.id) === String(id)) editingRef = null;
+      renderForm();
+      renderManage();
+      await pushToAppsScript({ type: "delete", section: key, id }).catch(() => {});
+      showToast("Deleted.");
+    };
+  </script>
+</body>
+</html>

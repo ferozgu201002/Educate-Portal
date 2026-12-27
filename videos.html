@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Videos — Educate</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <main>
+<div class="filters">
+  <input id="videoSearch" placeholder="Search topic or title..." />
+</div>
+<div class="grid" id="videosGrid"></div>
+</main>
+  <script src="assets/store.js"></script>
+  <script>
+    renderChrome("videos");
+    renderMasterHero("videos", "Videos", "Chapter-wise video lessons and explanations");
+    
+const db = loadDb();
+const inp = document.getElementById("videoSearch");
+function draw() {
+  const q = inp.value.trim().toLowerCase();
+  const rows = db.videos.filter(v => !q || `${v.title} ${v.topic} ${v.className}`.toLowerCase().includes(q));
+  document.getElementById("videosGrid").innerHTML = rows.map(v => `
+    <div class="card">
+      <div><span class="pill">${esc(v.className)}</span><span class="pill">${esc(v.topic || "Lesson")}</span></div>
+      <h3 style="margin:0;">${esc(v.title)}</h3>
+      <a class="btn small primary" target="_blank" rel="noopener" href="${esc(v.url)}">Watch Video</a>
+    </div>
+  `).join("") || "<p>No videos found.</p>";
+}
+inp.oninput = draw; draw();
+
+  </script>
+</body>
+</html>

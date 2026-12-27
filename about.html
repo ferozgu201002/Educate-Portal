@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>About &amp; Contact — Educate</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <main>
+    <div class="info-section">
+      <h3>About Feroz Ahmad Tantray</h3>
+      <p style="margin:0 0 12px;color:var(--muted);">
+        I am <strong>Feroz Ahmad Tantray</strong>, an educator and mentor teaching <strong>Computer Science, Mathematics, and Science</strong> for Classes 6th to 10th with a focus on clear concepts, hands-on learning, and structured exam preparation.
+      </p>
+
+      <div class="about-grid" id="dynamicAboutGrid"></div>
+    </div>
+
+    <div class="info-section">
+      <h3>ATL Projects, TLM &amp; Learning Showcase</h3>
+      <p style="margin:0 0 12px;color:var(--muted);">Hands-on models, coding projects, and classroom resources built to help students learn by doing.</p>
+      <div class="showcase-grid">
+        <div class="showcase-card">
+          <span class="showcase-badge">Arduino &amp; IoT</span>
+          <h4>Smart Home Automation Prototype</h4>
+          <p>Bluetooth-controlled home automation integrating Arduino, HC-05 module, 5V relay, RGB lighting, and a custom MIT App Inventor controller.</p>
+        </div>
+        <div class="showcase-card">
+          <span class="showcase-badge">TLM Model</span>
+          <h4>Interactive Water Cycle Model</h4>
+          <p>Working Teaching Learning Material covering evaporation, condensation, and precipitation with a companion mobile control app.</p>
+        </div>
+        <div class="showcase-card">
+          <span class="showcase-badge">App Development</span>
+          <h4>MIT App Inventor Student Projects</h4>
+          <p>Single-screen utility apps and Bluetooth hardware controllers using local TinyDB storage—designed so beginners can build real Android APKs.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-section">
+      <h3>What Students &amp; Parents Say</h3>
+      <div class="testimonial-grid">
+        <div class="testimonial-card">
+          <blockquote>&ldquo;The step-by-step explanations in Computer Science and Maths made difficult chapters easy to understand before exams.&rdquo;</blockquote>
+          <div class="testimonial-author">&mdash; Parent of Class 8 Student</div>
+        </div>
+        <div class="testimonial-card">
+          <blockquote>&ldquo;Building real Arduino circuits and mobile apps in class made me genuinely excited about technology.&rdquo;</blockquote>
+          <div class="testimonial-author">&mdash; Class 7 Student</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-section">
+      <h3>Contact Details</h3>
+      <div class="contact-grid" id="dynamicContactGrid"></div>
+      </div>
+    </div>
+  </main>
+  <script src="assets/store.js"></script>
+  <script>
+    renderChrome("about");
+    renderMasterHero("about", "About & Contact", "Qualifications, experience, STEM & EdTech work, and direct contact");
+
+    const aboutDb = loadDb();
+    const abGrid = document.getElementById("dynamicAboutGrid");
+    if (abGrid && Array.isArray(aboutDb.aboutBlocks)) {
+      abGrid.innerHTML = aboutDb.aboutBlocks.map(b => `
+        <div class="about-block">
+          <span class="about-block-tag">${esc(b.tag || "Profile")}</span>
+          <h4>${esc(b.title || "")}</h4>
+          <p>${esc(b.body || "")}</p>
+        </div>
+      `).join("");
+    }
+    const cInfo = aboutDb.contactInfo || {};
+    const cGrid = document.getElementById("dynamicContactGrid");
+    if (cGrid) {
+      const phone = cInfo.phone || "+91 9858829155";
+      const email = cInfo.email || "feroztantray.edu@gmail.com";
+      const loc = cInfo.location || "Anantnag, Pahalgam & Kanelwan, Jammu & Kashmir";
+      const waDigits = phone.replace(/[^0-9]/g, "") || "919858829155";
+      cGrid.innerHTML = `
+        <div class="contact-box">
+          <strong>Phone / WhatsApp</strong>
+          <div class="contact-value">${esc(phone)}</div>
+          <div class="contact-actions">
+            <a class="btn small primary" target="_blank" rel="noopener" href="https://wa.me/${esc(waDigits)}?text=Hello%20Sir%2C%20I%20would%20like%20to%20connect.">Message on WhatsApp</a>
+          </div>
+        </div>
+        <div class="contact-box">
+          <strong>Email</strong>
+          <div class="contact-value">${esc(email)}</div>
+          <div class="contact-actions">
+            <a class="btn small" href="mailto:${esc(email)}">Send Email</a>
+          </div>
+        </div>
+        <div class="contact-box">
+          <strong>Location &amp; Batches</strong>
+          <div class="contact-value">${esc(loc)}</div>
+          <div class="contact-actions">
+            <a class="btn small gold" href="enroll.html">Enquiry &amp; Register</a>
+          </div>
+        </div>
+      `;
+    }
+
+  </script>
+</body>
+</html>
