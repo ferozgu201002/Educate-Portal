@@ -6,7 +6,7 @@ const EDUCATE_CONFIG = {
   whatsappNumber: "919858829155",
   email: "feroztantray.edu@gmail.com",
   // Paste your deployed Google Apps Script Web App /exec URL here when ready:
-  appsScriptUrl: "https://script.google.com/macros/s/AKfycbwZuuyEoPsm9WNsVXD7RNjGByv8xz1_Zu7QwiqIpL7-cJV7ERHNNYhOKHq0nICQDYuP/exec",
+  appsScriptUrl: "https://script.google.com/macros/s/AKfycbxtMbrxRVMb5dBmyvFZjZZuGY3RnS32aWCc1sIn9H0ivYDmcs2CdQnRcrVHIJ15KhN8/exec",
   // Default demo PIN for local testing before wiring Apps Script:
   demoAdminPin: "1234"
 };
