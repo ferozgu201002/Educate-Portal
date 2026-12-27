@@ -23,11 +23,38 @@
       <div class="section-head" style="margin-top:0;">
         <h2>Console Controls</h2>
         <div class="btn-row">
+          <button class="btn small gold" id="toggleChangePwBtn" type="button">Change Password</button>
           <button class="btn small" id="exportJsonBtn" type="button">Export Backup JSON</button>
           <button class="btn small" id="resetDemoBtn" type="button">Reset Demo Data</button>
           <button class="btn small danger" id="logoutBtn" type="button">Lock Console</button>
         </div>
       </div>
+
+      <section class="card" id="changePasswordCard" style="display:none;margin-bottom:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap;">
+          <h3 style="margin:0;">Change Admin Password</h3>
+          <button class="btn small" id="closeChangePwBtn" type="button">Close</button>
+        </div>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:13px;">Updates your SHA-256 hashed admin password in the <code>AdminConfig</code> sheet via Google Apps Script.</p>
+        <div class="form-grid">
+          <div>
+            <label for="curPinInput">Previous Password</label>
+            <input id="curPinInput" type="password" placeholder="Enter previous password" />
+          </div>
+          <div>
+            <label for="newPinInput">New Password</label>
+            <input id="newPinInput" type="password" placeholder="At least 4 characters" />
+          </div>
+          <div>
+            <label for="confirmPinInput">Confirm New Password</label>
+            <input id="confirmPinInput" type="password" placeholder="Re-enter new password" />
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:12px;">
+          <button class="btn primary" id="changePinBtn" type="button">Save New Password</button>
+        </div>
+        <div id="changePinMsg" style="margin-top:8px;"></div>
+      </section>
 
       <div class="tabs" id="adminTabs">
         <button class="tab-btn active" data-panel="pMaterial" type="button">Study Material</button>
@@ -48,6 +75,7 @@
 
       <div class="section-head"><h2>Published Items (Quick Manage &amp; Edit)</h2></div>
       <div class="card table-wrap" id="manageTables"></div>
+
     </div>
   </main>
   <script src="assets/store.js"></script>
@@ -98,9 +126,28 @@
       setUnlocked(false);
     }
 
-    function attemptLogin() {
+    async function attemptLogin() {
       const pin = pinInput.value.trim();
-      if (pin === EDUCATE_CONFIG.demoAdminPin || (EDUCATE_CONFIG.appsScriptUrl && pin.length >= 4)) {
+      if (!pin) {
+        showToast("Please enter your admin password.", true);
+        return;
+      }
+      if (EDUCATE_CONFIG.appsScriptUrl) {
+        try {
+          const res = await pushToAppsScript({ type: "login", pin });
+          if (res && res.ok) {
+            sessionStorage.setItem(SESSION_KEY, "1");
+            setUnlocked(true);
+            return;
+          }
+          showToast((res && res.error) || "Invalid credentials. Please try again.", true);
+          return;
+        } catch (err) {
+          showToast("Could not verify password with server. Check Apps Script deployment.", true);
+          return;
+        }
+      }
+      if (pin === EDUCATE_CONFIG.demoAdminPin) {
         sessionStorage.setItem(SESSION_KEY, "1");
         setUnlocked(true);
       } else {
@@ -624,6 +671,58 @@
       await pushToAppsScript({ type: "delete", section: key, id }).catch(() => {});
       showToast("Deleted.");
     };
+
+
+    const changePwCard = document.getElementById("changePasswordCard");
+    document.getElementById("toggleChangePwBtn")?.addEventListener("click", () => {
+      const isHidden = changePwCard.style.display === "none";
+      changePwCard.style.display = isHidden ? "block" : "none";
+      if (isHidden) {
+        document.getElementById("curPinInput").focus();
+      }
+    });
+    document.getElementById("closeChangePwBtn")?.addEventListener("click", () => {
+      changePwCard.style.display = "none";
+      document.getElementById("changePinMsg").innerHTML = "";
+    });
+
+    document.getElementById("changePinBtn")?.addEventListener("click", async () => {
+      const currentPin = document.getElementById("curPinInput").value.trim();
+      const newPin = document.getElementById("newPinInput").value.trim();
+      const confirmPin = document.getElementById("confirmPinInput").value.trim();
+      const msg = document.getElementById("changePinMsg");
+
+      if (!currentPin || !newPin) {
+        msg.innerHTML = `<div class="toast err">Please enter both current and new passwords.</div>`;
+        return;
+      }
+      if (newPin.length < 4) {
+        msg.innerHTML = `<div class="toast err">New password must be at least 4 characters.</div>`;
+        return;
+      }
+      if (newPin !== confirmPin) {
+        msg.innerHTML = `<div class="toast err">New passwords do not match.</div>`;
+        return;
+      }
+      if (!EDUCATE_CONFIG.appsScriptUrl) {
+        msg.innerHTML = `<div class="toast err">Apps Script URL is not configured in assets/store.js.</div>`;
+        return;
+      }
+      try {
+        const out = await pushToAppsScript({ type: "changePassword", currentPin, newPin });
+        if (out && out.ok) {
+          document.getElementById("curPinInput").value = "";
+          document.getElementById("newPinInput").value = "";
+          document.getElementById("confirmPinInput").value = "";
+          msg.innerHTML = `<div class="toast">Password updated in Google Sheets (AdminConfig).</div>`;
+        } else {
+          msg.innerHTML = `<div class="toast err">${esc((out && out.error) || "Could not update password.")}</div>`;
+        }
+      } catch (err) {
+        msg.innerHTML = `<div class="toast err">Network error while updating password.</div>`;
+      }
+    });
+
   </script>
 </body>
 </html>
