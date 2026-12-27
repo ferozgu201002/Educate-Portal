@@ -137,6 +137,7 @@
           const res = await pushToAppsScript({ type: "login", pin });
           if (res && res.ok) {
             sessionStorage.setItem(SESSION_KEY, "1");
+            sessionStorage.setItem("educate_admin_pin_v1", pin);
             setUnlocked(true);
             return;
           }
@@ -160,6 +161,7 @@
 
     document.getElementById("logoutBtn").onclick = () => {
       sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem("educate_admin_pin_v1");
       editingRef = null;
       setUnlocked(false);
     };
@@ -301,11 +303,20 @@
             }
 
             let syncedRemote = false;
+            let remoteError = "";
             if (EDUCATE_CONFIG.appsScriptUrl) {
               try {
-                await pushToAppsScript({ type: "material", ...item });
-                syncedRemote = true;
-              } catch {}
+                const pin = sessionStorage.getItem("educate_admin_pin_v1") || "";
+                const out = await pushToAppsScript({ type: "material", pin, ...item });
+                if (out && out.ok) {
+                  syncedRemote = true;
+                  if (out.fileUrl) item.fileUrl = out.fileUrl;
+                } else {
+                  remoteError = (out && out.error) || "Apps Script rejected the material write.";
+                }
+              } catch (err) {
+                remoteError = err?.message || "Network error syncing to Apps Script.";
+              }
             }
 
             editingRef = null;
@@ -315,9 +326,12 @@
             renderManage();
 
             const sizeLabel = item.fileSizeKb ? ` • ${item.fileSizeKb} KB` : "";
-            const syncLabel = syncedRemote ? "Synced to Google Sheets/Drive" : storageNote;
+            const syncLabel = syncedRemote
+              ? "Synced to Google Sheets/Drive"
+              : (remoteError ? `Local only — Sync failed: ${remoteError}` : storageNote);
             showToast(
-              `${ed ? "Updated" : "Uploaded"}: "${item.title}" (${item.fileName}${sizeLabel}) — ${item.className} • ${item.subject} • ${syncLabel}`
+              `${ed ? "Updated" : "Uploaded"}: "${item.title}" (${item.fileName}${sizeLabel}) — ${item.className} • ${item.subject} • ${syncLabel}`,
+              Boolean(remoteError)
             );
           } catch (err) {
             showToast("Upload failed: " + (err?.message || "Could not read PDF."), true);
@@ -347,7 +361,7 @@
           const item = { id: ed ? ed.id : "c_" + Date.now(), title: fd.get("title"), className: fd.get("className"), subject: fd.get("subject"), fee: fd.get("fee"), description: fd.get("description") };
           db.courses = ed ? db.courses.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.courses || [])];
           saveDb(db);
-          await pushToAppsScript({ type: "course", ...item }).catch(() => {});
+          await pushToAppsScript({ type: "course", pin: sessionStorage.getItem("educate_admin_pin_v1") || "", ...item }).catch(() => {});
           editingRef = null; e.target.reset(); renderForm(); renderManage();
           showToast(ed ? "Course updated!" : "Course published!");
         };
@@ -371,7 +385,7 @@
           const item = { id: ed ? ed.id : "v_" + Date.now(), title: fd.get("title"), className: fd.get("className"), topic: fd.get("topic"), url: fd.get("url") };
           db.videos = ed ? db.videos.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.videos || [])];
           saveDb(db);
-          await pushToAppsScript({ type: "video", ...item }).catch(() => {});
+          await pushToAppsScript({ type: "video", pin: sessionStorage.getItem("educate_admin_pin_v1") || "", ...item }).catch(() => {});
           editingRef = null; e.target.reset(); renderForm(); renderManage();
           showToast(ed ? "Video updated!" : "Video published!");
         };
@@ -403,7 +417,7 @@
           const item = { id: ed ? ed.id : "mcq_" + Date.now(), className: fd.get("className"), subject: fd.get("subject"), topic: fd.get("topic"), question: fd.get("question"), options: [fd.get("optA"), fd.get("optB"), fd.get("optC"), fd.get("optD")], correctIndex: Number(fd.get("correctIndex")), explanation: fd.get("explanation"), description: fd.get("description") };
           db.mcqs = ed ? db.mcqs.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.mcqs || [])];
           saveDb(db);
-          await pushToAppsScript({ type: "mcq", ...item }).catch(() => {});
+          await pushToAppsScript({ type: "mcq", pin: sessionStorage.getItem("educate_admin_pin_v1") || "", ...item }).catch(() => {});
           editingRef = null; e.target.reset(); renderForm(); renderManage();
           showToast(ed ? "MCQ updated!" : "MCQ published!");
         };
@@ -430,7 +444,7 @@
           const item = { id: ed ? ed.id : "q_" + Date.now(), className: fd.get("className"), subject: fd.get("subject"), topic: fd.get("topic"), marks: fd.get("marks"), description: fd.get("description"), question: fd.get("question"), answer: fd.get("answer") };
           db.questions = ed ? db.questions.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.questions || [])];
           saveDb(db);
-          await pushToAppsScript({ type: "question", ...item }).catch(() => {});
+          await pushToAppsScript({ type: "question", pin: sessionStorage.getItem("educate_admin_pin_v1") || "", ...item }).catch(() => {});
           editingRef = null; e.target.reset(); renderForm(); renderManage();
           showToast(ed ? "Question updated!" : "Question published!");
         };
@@ -473,7 +487,7 @@
           };
           db.tests = ed ? db.tests.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.tests || [])];
           saveDb(db);
-          await pushToAppsScript({ type: "test", ...item }).catch(() => {});
+          await pushToAppsScript({ type: "test", pin: sessionStorage.getItem("educate_admin_pin_v1") || "", ...item }).catch(() => {});
           editingRef = null; e.target.reset(); renderForm(); renderManage();
           showToast(ed ? "Class Test updated!" : "Class Test published!");
         };
@@ -496,7 +510,7 @@
           const item = { id: ed ? ed.id : "n_" + Date.now(), title: fd.get("title"), className: fd.get("className"), date: ed?.date || new Date().toISOString().slice(0,10), body: fd.get("body") };
           db.notices = ed ? db.notices.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.notices || [])];
           saveDb(db);
-          await pushToAppsScript({ type: "notice", ...item }).catch(() => {});
+          await pushToAppsScript({ type: "notice", pin: sessionStorage.getItem("educate_admin_pin_v1") || "", ...item }).catch(() => {});
           editingRef = null; e.target.reset(); renderForm(); renderManage();
           showToast(ed ? "Notification updated!" : "Notification published!");
         };
@@ -522,7 +536,7 @@
           const item = { id: ed ? ed.id : "g_" + Date.now(), album: fd.get("album"), className: fd.get("className"), caption: fd.get("caption"), imageData, createdAt: ed?.createdAt || new Date().toISOString().slice(0,10) };
           db.gallery = ed ? db.gallery.map(x => String(x.id) === String(ed.id) ? item : x) : [item, ...(db.gallery || [])];
           saveDb(db);
-          await pushToAppsScript({ type: "gallery", ...item }).catch(() => {});
+          await pushToAppsScript({ type: "gallery", pin: sessionStorage.getItem("educate_admin_pin_v1") || "", ...item }).catch(() => {});
           editingRef = null; e.target.reset(); renderForm(); renderManage();
           showToast(ed ? "Photo updated!" : "Photo added to gallery!");
         };
@@ -546,7 +560,7 @@
           const item = { id: ed ? ed.id : "ab_" + Date.now(), tag: fd.get("tag"), title: fd.get("title"), body: fd.get("body") };
           db.aboutBlocks = ed ? db.aboutBlocks.map(x => String(x.id) === String(ed.id) ? item : x) : [...db.aboutBlocks, item];
           saveDb(db);
-          await pushToAppsScript({ type: "about", ...item }).catch(() => {});
+          await pushToAppsScript({ type: "about", pin: sessionStorage.getItem("educate_admin_pin_v1") || "", ...item }).catch(() => {});
           editingRef = null; e.target.reset(); renderForm(); renderManage();
           showToast(ed ? "About Me block updated!" : "About Me block added!");
         };
@@ -564,7 +578,7 @@
           const db = loadDb();
           db.contactInfo = { phone: fd.get("phone").trim(), email: fd.get("email").trim(), location: fd.get("location").trim() };
           saveDb(db);
-          await pushToAppsScript({ type: "contact", ...db.contactInfo }).catch(() => {});
+          await pushToAppsScript({ type: "contact", pin: sessionStorage.getItem("educate_admin_pin_v1") || "", ...db.contactInfo }).catch(() => {});
           renderManage(); showToast("Contact details updated!");
         };
       } else if (activePanel === "pEnquiries") {
@@ -668,7 +682,7 @@
       if (editingRef && editingRef.key === key && String(editingRef.id) === String(id)) editingRef = null;
       renderForm();
       renderManage();
-      await pushToAppsScript({ type: "delete", section: key, id }).catch(() => {});
+      await pushToAppsScript({ type: "delete", pin: sessionStorage.getItem("educate_admin_pin_v1") || "", section: key, id }).catch(() => {});
       showToast("Deleted.");
     };
 
@@ -711,6 +725,7 @@
       try {
         const out = await pushToAppsScript({ type: "changePassword", currentPin, newPin });
         if (out && out.ok) {
+          sessionStorage.setItem("educate_admin_pin_v1", newPin);
           document.getElementById("curPinInput").value = "";
           document.getElementById("newPinInput").value = "";
           document.getElementById("confirmPinInput").value = "";
